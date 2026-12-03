@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using LightsOut.Core;
 using LightsOut.Platform;
 
@@ -83,7 +84,9 @@ internal sealed class OverlayWindow : Window
         Content = root;
 
         SourceInitialized += (_, _) => Place();
-        Loaded += (_, _) => KeepOnTop(resize: true);   // in case WPF moved it while showing
+        Loaded += (_, _) => FillScreen();
+        // screens with different scaling (e.g. 150% and 100%): Windows rescales the window as it moves between them
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(FillScreen, DispatcherPriority.Background);
     }
 
     /// <summary>Exact pixel placement and "hide from capture", before the window is ever drawn.</summary>
@@ -94,15 +97,45 @@ internal sealed class OverlayWindow : Window
         Native.SetWindowLongPtr(h, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_TOOLWINDOW));
         CaptureExcluded = Native.SetWindowDisplayAffinity(h, Native.WDA_EXCLUDEFROMCAPTURE);
         if (!CaptureExcluded) Log.Write("Could not hide the overlay from capture; the desktop behind the page is turned off.");
-        Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_SHOWWINDOW);
+        // move onto the right screen first, then maximise there: Windows then sizes it for that screen's scaling
+        Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_NOACTIVATE);
+        WindowState = WindowState.Maximized;
     }
 
-    public void KeepOnTop(bool resize = false)
+    /// <summary>Makes sure the window covers exactly its screen, and the page inside it does too.</summary>
+    internal void FillScreen()
     {
         var h = new WindowInteropHelper(this).Handle;
         if (h == IntPtr.Zero) return;
-        if (resize) Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_NOACTIVATE);
-        else Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if (Covers(h)) break;
+            WindowState = WindowState.Normal;
+            Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_NOACTIVATE);
+            WindowState = WindowState.Maximized;
+            UpdateLayout();
+        }
+        Native.GetWindowRect(h, out var r);
+        var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
+        Log.Write($"Overlay {Bounds.Width}x{Bounds.Height} at {Bounds.X},{Bounds.Y}: window {r.Right - r.Left}x{r.Bottom - r.Top} at {r.Left},{r.Top}, " +
+                  $"page {Math.Round(ActualWidth * scale)}x{Math.Round(ActualHeight * scale)} px at {scale * 100:0}% scaling");
+    }
+
+    /// <summary>True when both the window and what WPF draws inside it match the screen's pixels.</summary>
+    bool Covers(IntPtr h)
+    {
+        if (!Native.GetWindowRect(h, out var r)) return true;
+        bool window = r.Left <= Bounds.X && r.Top <= Bounds.Y && r.Right >= Bounds.X + Bounds.Width && r.Bottom >= Bounds.Y + Bounds.Height;
+        var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
+        bool inside = ActualWidth <= 0 || Math.Abs(ActualWidth * scale - (r.Right - r.Left)) < 4;
+        return window && inside;
+    }
+
+    public void KeepOnTop()
+    {
+        var h = new WindowInteropHelper(this).Handle;
+        if (h == IntPtr.Zero) return;
+        Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
 
     public void FadeIn(int ms)
