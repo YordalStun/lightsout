@@ -37,6 +37,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log.Write("Crash: " + ex.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, ex) => { Log.Write("Background error: " + ex.Exception); ex.SetObserved(); };
+        DispatcherUnhandledException += (_, ex) =>
+        {
+            Log.Write("Error: " + ex.Exception);
+            ex.Handled = true;
+            ActiveSession?.Wake();   // never leave the screens covered after an error
+        };
         string command = e.Args.FirstOrDefault()?.ToLowerInvariant() ?? "";
 
         if (command.StartsWith("--selftest"))
@@ -54,13 +62,6 @@ public partial class App : Application
             Shutdown();
             return;
         }
-
-        DispatcherUnhandledException += (_, ex) =>
-        {
-            Log.Write("Error: " + ex.Exception);
-            ex.Handled = true;
-            ActiveSession?.Wake();   // never leave the screens covered after an error
-        };
 
         MonitorBrightness.RestoreAll();   // in case the PC lost power while the backlight was turned down
         Settings = Core.Settings.Load(Paths.SettingsFile);

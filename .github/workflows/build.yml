@@ -115,6 +115,10 @@ jobs:
         run: |
           $p = Start-Process app/LightsOut.exe -ArgumentList '--selftest-screens', "$pwd/tests/ai/scenes/1-download-and-render.png", "$pwd/shots" -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "Timed out" }
+          "Exit code: $($p.ExitCode)"
+          if (Test-Path app/data/log.txt) { "--- app log ---"; Get-Content app/data/log.txt }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match '.NET Runtime|Application Error' } | Select-Object -First 3 | ForEach-Object { $_.Message }
           Get-Content shots/selftest-screens.log
           Get-ChildItem shots | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
@@ -144,6 +148,10 @@ jobs:
         run: |
           $p = Start-Process app/LightsOut.exe -ArgumentList '--selftest-ai', "$pwd/tests/ai/scenes", "$pwd/tests/ai/expected.json", "$pwd/ai", '${{ matrix.model }}' -PassThru
           if (-not $p.WaitForExit(80 * 60 * 1000)) { $p.Kill(); throw "Timed out" }
+          "Exit code: $($p.ExitCode)"
+          if (Test-Path app/data/log.txt) { "--- app log ---"; Get-Content app/data/log.txt }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-90)} -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match '.NET Runtime|Application Error' } | Select-Object -First 3 | ForEach-Object { $_.Message }
           Get-Content ai/selftest-ai.log
           if (Test-Path ai/ai-report.md) { Get-Content ai/ai-report.md | Out-File $env:GITHUB_STEP_SUMMARY -Append } else { throw "No report" }
       - name: Name the results
