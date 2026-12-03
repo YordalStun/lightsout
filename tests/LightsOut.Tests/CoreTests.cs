@@ -48,6 +48,16 @@ public class StatusTests
     }
 
     [Fact]
+    public void DropsGuessesWithNoProgress()
+    {
+        // real replies from the AI test on a desktop with nothing running
+        Assert.Empty(StatusTracker.Parse("{\"tasks\":[{\"kind\":\"download\",\"name\":\"batteries for the remote\",\"percent\":null,\"time_left\":null}]}"));
+        Assert.Empty(StatusTracker.Parse("{\"tasks\":[{\"kind\":\"download\",\"name\":\"notes.txt\",\"percent\":0,\"time_left\":\"0:00\"}]}"));
+        // a task with only a time left is kept
+        Assert.Single(StatusTracker.Parse("{\"tasks\":[{\"kind\":\"render\",\"name\":\"Blender\",\"percent\":null,\"time_left\":\"00:12:30\"}]}"));
+    }
+
+    [Fact]
     public void BadJsonGivesNothing()
     {
         Assert.Empty(StatusTracker.Parse("I can't see anything"));

@@ -25,7 +25,11 @@ public sealed partial class StatusTracker
         "Ignore videos, music, games, chats and anything that is not a task making progress. " +
         "For each task give: kind (download, render, install, update, copy or other), a short name (the file or app name), " +
         "percent done if shown, and the time left exactly as written on screen if shown. " +
-        "If nothing is in progress, return an empty list. Reply with JSON only.";
+        "Text like 'frame 1842 / 4000' or 'Sample 512/1024' is progress too: work out the percent from it. " +
+        "Time left can be written as Remaining, ETA, or 'minutes left'. " +
+        "If a bar has no number, estimate the percent from how full the bar is; only say 100 if it says done. " +
+        "Each task once, even if several lines show it. " +
+        "If nothing is in progress, return an empty list. Do not guess. Reply with JSON only.";
 
     public static readonly JsonObject Schema = new()
     {
@@ -73,6 +77,10 @@ public sealed partial class StatusTracker
                 if (pct is < 0 or > 100) pct = null;
                 string? left = Clean(Str(o["time_left"]));
                 if (left is not null && (left.Equals("null", StringComparison.OrdinalIgnoreCase) || left.Length == 0)) left = null;
+                // a real task shows some progress: a part-done percent or a time left. Anything else is a guess.
+                bool partDone = pct is > 0 and < 100;
+                bool hasTime = left is not null && left.Any(c => c is >= '1' and <= '9');
+                if (!partDone && !hasTime) continue;
                 list.Add(new StatusItem(kind, name, pct, left));
             }
         }
