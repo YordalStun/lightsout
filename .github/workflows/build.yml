@@ -35,11 +35,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
-          $rel = gh release view --repo ggml-org/llama.cpp --json tagName,assets | ConvertFrom-Json
-          Write-Host "llama.cpp $($rel.tagName)"
+          # find the newest release that has Windows x64 builds for both Vulkan and CPU
+          function Find-Asset($assets, $kind) {
+            $assets | Where-Object { $_.name -match '\.zip$' -and $_.name -match 'win' -and $_.name -match $kind -and $_.name -match 'x64|amd64' -and $_.name -notmatch 'cudart' } |
+              Select-Object -First 1
+          }
+          $tags = gh release list --repo ggml-org/llama.cpp --limit 20 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'
+          $rel = $null
+          foreach ($t in $tags) {
+            $r = gh release view $t --repo ggml-org/llama.cpp --json tagName,assets | ConvertFrom-Json
+            if ((Find-Asset $r.assets 'vulkan') -and (Find-Asset $r.assets 'cpu')) { $rel = $r; break }
+            Write-Host "$t has no Windows Vulkan + CPU zips. Assets: $(($r.assets | ForEach-Object name) -join ', ')"
+          }
+          if (-not $rel) { throw "No recent llama.cpp release has Windows Vulkan and CPU builds" }
+          Write-Host "Using llama.cpp $($rel.tagName)"
           foreach ($v in @("vulkan", "cpu")) {
-            $asset = $rel.assets | Where-Object { $_.name -match "-bin-win-$v-x64\.zip$" } | Select-Object -First 1
-            if (-not $asset) { throw "No win-$v-x64 build in llama.cpp $($rel.tagName)" }
+            $asset = Find-Asset $rel.assets $v
+            Write-Host "  $v -> $($asset.name)"
             gh release download $rel.tagName --repo ggml-org/llama.cpp --pattern $asset.name --dir dl --clobber
             $dest = "out/LightsOut/engine/$v"
             Expand-Archive "dl/$($asset.name)" -DestinationPath "dl/$v" -Force
