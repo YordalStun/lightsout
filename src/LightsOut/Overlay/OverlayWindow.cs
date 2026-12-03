@@ -83,6 +83,7 @@ internal sealed class OverlayWindow : Window
         Content = root;
 
         SourceInitialized += (_, _) => Place();
+        Loaded += (_, _) => KeepOnTop(resize: true);   // in case WPF moved it while showing
     }
 
     /// <summary>Exact pixel placement and "hide from capture", before the window is ever drawn.</summary>
@@ -96,11 +97,12 @@ internal sealed class OverlayWindow : Window
         Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_SHOWWINDOW);
     }
 
-    public void KeepOnTop()
+    public void KeepOnTop(bool resize = false)
     {
         var h = new WindowInteropHelper(this).Handle;
-        if (h != IntPtr.Zero)
-            Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        if (h == IntPtr.Zero) return;
+        if (resize) Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_NOACTIVATE);
+        else Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
 
     public void FadeIn(int ms)

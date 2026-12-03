@@ -121,6 +121,8 @@ public partial class App : Application
         HotkeysChanged?.Invoke();
     }
 
+    internal void PauseHotkeys() => _hotkeys?.Clear();
+
     void Toggle(OverlayMode mode)
     {
         if (ActiveSession is not null) ActiveSession.Wake();

@@ -108,10 +108,12 @@ internal sealed class SettingsWindow : Window
         Content = root;
 
         PreviewKeyDown += OnKeyForShortcut;
-        SourceInitialized += (_, _) =>
-            // keep this window out of the AI's screenshots, so "Test on my screen" sees what's behind it
-            Native.SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, Native.WDA_EXCLUDEFROMCAPTURE);
-        Closed += (_, _) => { _preview?.StopAnimations(); _app.HotkeysChanged -= OnHotkeysChanged; };
+        Closed += (_, _) =>
+        {
+            _preview?.StopAnimations();
+            _app.HotkeysChanged -= OnHotkeysChanged;
+            if (_recording is not null) _app.RegisterHotkeys();
+        };
         _app.HotkeysChanged += OnHotkeysChanged;
         Show(_section);
     }
@@ -257,6 +259,9 @@ internal sealed class SettingsWindow : Window
             test.IsEnabled = false;
             result.Foreground = Muted;
             result.Text = "Starting the AI engine and reading your main screen. The first time can take a minute…";
+            // keep this window out of the screenshot during the test, so the AI sees what's behind it
+            var hwnd = new WindowInteropHelper(this).Handle;
+            Native.SetWindowDisplayAffinity(hwnd, Native.WDA_EXCLUDEFROMCAPTURE);
             try
             {
                 var primary = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
@@ -269,6 +274,7 @@ internal sealed class SettingsWindow : Window
                 result.Foreground = AmberBrush;
                 result.Text = e.Message;
             }
+            Native.SetWindowDisplayAffinity(hwnd, Native.WDA_NONE);
             test.IsEnabled = true;
         };
         var tryBox = new StackPanel();
@@ -618,6 +624,7 @@ internal sealed class SettingsWindow : Window
         {
             change.Content = "Press keys… (Esc to cancel)";
             _recordButton = change;
+            _app.PauseHotkeys();   // so the old shortcut doesn't start the overlay while you choose
             _recording = v => { set(v); Changed(); _app.RegisterHotkeys(); Show(_section); };
         };
         return new StackPanel { Orientation = Orientation.Horizontal, Children = { key, change } };
@@ -628,7 +635,7 @@ internal sealed class SettingsWindow : Window
         if (_recording is null) return;
         e.Handled = true;
         var k = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (k == Key.Escape) { _recording = null; if (_recordButton is not null) _recordButton.Content = "Change"; return; }
+        if (k == Key.Escape) { _recording = null; if (_recordButton is not null) _recordButton.Content = "Change"; _app.RegisterHotkeys(); return; }
         if (k is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
         var m = Keyboard.Modifiers;
         bool win = Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin);
