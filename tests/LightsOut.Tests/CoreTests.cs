@@ -53,6 +53,9 @@ public class StatusTests
         // real replies from the AI test on a desktop with nothing running
         Assert.Empty(StatusTracker.Parse("{\"tasks\":[{\"kind\":\"download\",\"name\":\"batteries for the remote\",\"percent\":null,\"time_left\":null}]}"));
         Assert.Empty(StatusTracker.Parse("{\"tasks\":[{\"kind\":\"download\",\"name\":\"notes.txt\",\"percent\":0,\"time_left\":\"0:00\"}]}"));
+        // "time left" that isn't a time is dropped, the task stays
+        var u = StatusTracker.Parse("{\"tasks\":[{\"kind\":\"update\",\"name\":\"Windows Update\",\"percent\":35,\"time_left\":\"35%\"}]}");
+        Assert.Null(Assert.Single(u).TimeLeft);
         // a task with only a time left is kept
         Assert.Single(StatusTracker.Parse("{\"tasks\":[{\"kind\":\"render\",\"name\":\"Blender\",\"percent\":null,\"time_left\":\"00:12:30\"}]}"));
     }

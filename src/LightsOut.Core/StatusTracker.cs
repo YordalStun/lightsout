@@ -76,7 +76,8 @@ public sealed partial class StatusTracker
                 double? pct = Num(o["percent"]);
                 if (pct is < 0 or > 100) pct = null;
                 string? left = Clean(Str(o["time_left"]));
-                if (left is not null && (left.Equals("null", StringComparison.OrdinalIgnoreCase) || left.Length == 0)) left = null;
+                // a time left has to contain a time: drop "Remaining", "35%" or "Copying new files"
+                if (left is not null && (!left.Any(char.IsDigit) || Regex.IsMatch(left, @"^\s*[\d.]+\s*%\s*$"))) left = null;
                 // a real task shows some progress: a part-done percent or a time left. Anything else is a guess.
                 bool partDone = pct is > 0 and < 100;
                 bool hasTime = left is not null && left.Any(c => c is >= '1' and <= '9');
