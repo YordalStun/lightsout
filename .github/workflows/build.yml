@@ -1,0 +1,86 @@
+name: Build portable app
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run tests
+        run: dotnet test tests/LightsOut.Tests -c Release
+
+      - name: Build LightsOut.exe (one self-contained file)
+        run: >
+          dotnet publish src/LightsOut/LightsOut.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=true -p:DebugType=none
+          -o out/LightsOut
+
+      - name: Add the AI engine (llama.cpp, Vulkan + CPU)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $rel = gh release view --repo ggml-org/llama.cpp --json tagName,assets | ConvertFrom-Json
+          Write-Host "llama.cpp $($rel.tagName)"
+          foreach ($v in @("vulkan", "cpu")) {
+            $asset = $rel.assets | Where-Object { $_.name -match "-bin-win-$v-x64\.zip$" } | Select-Object -First 1
+            if (-not $asset) { throw "No win-$v-x64 build in llama.cpp $($rel.tagName)" }
+            gh release download $rel.tagName --repo ggml-org/llama.cpp --pattern $asset.name --dir dl --clobber
+            $dest = "out/LightsOut/engine/$v"
+            Expand-Archive "dl/$($asset.name)" -DestinationPath "dl/$v" -Force
+            $server = Get-ChildItem "dl/$v" -Recurse -Filter llama-server.exe | Select-Object -First 1
+            if (-not $server) { throw "llama-server.exe missing from $($asset.name)" }
+            New-Item -ItemType Directory -Force $dest | Out-Null
+            Copy-Item "$($server.DirectoryName)/*" $dest -Recurse -Force
+          }
+          "llama.cpp $($rel.tagName)" | Out-File out/LightsOut/engine/VERSION.txt -Encoding utf8
+          Invoke-WebRequest https://raw.githubusercontent.com/ggml-org/llama.cpp/master/LICENSE -OutFile out/LightsOut/engine/LICENSE-llama.cpp.txt
+
+      - name: Add readme and licences
+        shell: pwsh
+        run: |
+          Copy-Item packaging/README.txt out/LightsOut/README.txt
+          New-Item -ItemType Directory -Force out/LightsOut/licenses | Out-Null
+          Copy-Item src/LightsOut/Assets/Fonts/OFL.txt out/LightsOut/licenses/Literata-OFL.txt
+
+      - name: Check the model download links still work
+        shell: pwsh
+        run: |
+          $repos = Select-String -Path src/LightsOut.Core/ModelCatalog.cs -Pattern 'new ModelInfo\("([^"]+)"' -AllMatches |
+            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value }
+          "### AI models" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          foreach ($r in $repos) {
+            try {
+              $files = Invoke-RestMethod "https://huggingface.co/api/models/$r/tree/main"
+              $g = ($files | Where-Object { $_.path -like "*.gguf" } | ForEach-Object { $_.path }) -join ", "
+              "- OK ``$r``: $g" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+            } catch {
+              Write-Host "::warning::Model repo $r could not be reached: $($_.Exception.Message)"
+              "- MISSING ``$r``" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+            }
+          }
+
+      - name: Show folder
+        shell: pwsh
+        run: Get-ChildItem out/LightsOut -Recurse -Depth 1 | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LightsOut-portable
+          path: out/LightsOut
+          if-no-files-found: error

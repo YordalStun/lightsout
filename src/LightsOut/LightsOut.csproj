@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>LightsOut</AssemblyName>
+    <RootNamespace>LightsOut</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\LightsOut.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>Lights Out</Product>
+    <!-- WPF0001: Fluent ThemeMode; WFO5001: dark tray menu. Both are supported but marked experimental. -->
+    <NoWarn>$(NoWarn);WPF0001;WFO5001;WFO0003;CA1416</NoWarn>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\*.ttf" />
+    <Resource Include="Assets\LightsOut.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LightsOut.Core\LightsOut.Core.csproj" />
+  </ItemGroup>
+</Project>
