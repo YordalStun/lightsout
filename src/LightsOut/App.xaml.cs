@@ -39,6 +39,14 @@ public partial class App : Application
         base.OnStartup(e);
         string command = e.Args.FirstOrDefault()?.ToLowerInvariant() ?? "";
 
+        if (command.StartsWith("--selftest"))
+        {
+            // used by the GitHub build to take screenshots and run the AI tests on a real Windows machine
+            Settings = new Settings { AiModel = ModelCatalog.BuiltIn[0].Repo, DimBacklight = false, MuteSound = false, KeepAwake = false, FadeMs = 300 };
+            _ = SelfTest.RunAsync(this, e.Args);
+            return;
+        }
+
         _single = new Mutex(true, Id, out bool first);
         if (!first)
         {

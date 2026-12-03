@@ -118,6 +118,14 @@ internal sealed class SettingsWindow : Window
         Show(_section);
     }
 
+    /// <summary>Opens a page as if its button in the side bar was clicked.</summary>
+    internal void ShowSection(string section)
+    {
+        foreach (var rb in _nav.Children.OfType<RadioButton>())
+            if (((rb.Content as StackPanel)?.Children[1] as TextBlock)?.Text == section) rb.IsChecked = true;
+        Show(section);
+    }
+
     void OnHotkeysChanged() { if (_section == "Wake and shortcuts") Show(_section); }
 
     void Show(string section)

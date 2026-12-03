@@ -96,3 +96,63 @@ jobs:
           name: LightsOut-portable
           path: out/LightsOut
           if-no-files-found: error
+
+  screenshots:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LightsOut-portable
+          path: app
+      - name: Use a 1920x1080 screen
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop; "Resolution set" } catch { "Could not change resolution: $_" }
+      - name: Take screenshots
+        shell: pwsh
+        run: |
+          $p = Start-Process app/LightsOut.exe -ArgumentList '--selftest-screens', "$pwd/tests/ai/scenes/1-download-and-render.png", "$pwd/shots" -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "Timed out" }
+          Get-Content shots/selftest-screens.log
+          Get-ChildItem shots | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+
+  ai-test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - ggml-org/Qwen2.5-VL-3B-Instruct-GGUF
+          - ggml-org/SmolVLM2-2.2B-Instruct-GGUF
+          - ggml-org/gemma-3-4b-it-GGUF
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LightsOut-portable
+          path: app
+      - name: Ask the AI about each sample desktop
+        shell: pwsh
+        run: |
+          $p = Start-Process app/LightsOut.exe -ArgumentList '--selftest-ai', "$pwd/tests/ai/scenes", "$pwd/tests/ai/expected.json", "$pwd/ai", '${{ matrix.model }}' -PassThru
+          if (-not $p.WaitForExit(80 * 60 * 1000)) { $p.Kill(); throw "Timed out" }
+          Get-Content ai/selftest-ai.log
+          if (Test-Path ai/ai-report.md) { Get-Content ai/ai-report.md | Out-File $env:GITHUB_STEP_SUMMARY -Append } else { throw "No report" }
+      - name: Name the results
+        if: always()
+        shell: pwsh
+        run: '"name=ai-" + ("${{ matrix.model }}" -replace "[/]", "_") | Out-File $env:GITHUB_OUTPUT -Append'
+        id: n
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.n.outputs.name }}
+          path: ai

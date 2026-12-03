@@ -95,7 +95,11 @@ internal sealed class StatusReader : IDisposable
     }
 
     /// <summary>Sends one screenshot to the local model and reads back the list of tasks.</summary>
-    public static async Task<List<StatusItem>> AskAsync(Uri baseUrl, string pngBase64, CancellationToken ct)
+    public static async Task<List<StatusItem>> AskAsync(Uri baseUrl, string pngBase64, CancellationToken ct) =>
+        StatusTracker.Parse(await AskRawAsync(baseUrl, pngBase64, ct));
+
+    /// <summary>The model's reply as text, before parsing.</summary>
+    public static async Task<string> AskRawAsync(Uri baseUrl, string pngBase64, CancellationToken ct)
     {
         var body = new JsonObject
         {
@@ -119,8 +123,7 @@ internal sealed class StatusReader : IDisposable
             new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), ct);
         resp.EnsureSuccessStatusCode();
         var json = await resp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: ct);
-        var text = json?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "";
-        return StatusTracker.Parse(text);
+        return json?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "";
     }
 
     /// <summary>One check right now, used by the "Test on my screen" button in settings.</summary>

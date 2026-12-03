@@ -1,0 +1,18 @@
+{
+  "1-download-and-render": [
+    { "kind": "download", "name": "game_update", "percent": 62 },
+    { "kind": "render", "name": "night_city", "percent": 46 }
+  ],
+  "2-update-and-game": [
+    { "kind": "update", "name": "Update", "percent": 35 },
+    { "kind": "download", "name": "Skyward", "percent": 26 }
+  ],
+  "3-nothing-running": [],
+  "4-file-copy": [
+    { "kind": "copy", "name": "", "percent": 47 }
+  ],
+  "5-render-and-install": [
+    { "kind": "render", "name": "", "percent": 50 },
+    { "kind": "install", "name": "Node", "percent": 80 }
+  ]
+}

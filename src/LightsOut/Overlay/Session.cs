@@ -86,6 +86,11 @@ internal sealed class Session
         }
     }
 
+    /// <summary>For screenshots: shows the given notes as if the AI had just checked.</summary>
+    internal void ShowNotes(StatusTracker t) { foreach (var p in Pages()) p.SetStatus(t, null); }
+
+    internal IReadOnlyList<OverlayWindow> Windows => _windows;
+
     IEnumerable<PageView> Pages() => _windows.Where(w => w.Page is not null).Select(w => w.Page!);
 
     void Ui(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);
