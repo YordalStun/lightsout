@@ -125,8 +125,19 @@ jobs:
         with:
           name: screenshots
           path: shots
+      - name: Print screenshots into the log (for tools that can read logs but not artifacts)
+        shell: pwsh
+        run: |
+          Get-ChildItem shots/*.png | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "BEGIN-IMG $($_.Name)"
+            for ($i = 0; $i -lt $b.Length; $i += 16000) { "IMG:" + $b.Substring($i, [Math]::Min(16000, $b.Length - $i)) }
+            "END-IMG"
+          }
 
   ai-test:
+    # slow on CPU, so only when asked: run the workflow by hand, or put [ai-test] in the commit message
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ai-test]')
     needs: build
     runs-on: windows-latest
     timeout-minutes: 90
@@ -153,7 +164,7 @@ jobs:
           Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-90)} -ErrorAction SilentlyContinue |
             Where-Object { $_.ProviderName -match '.NET Runtime|Application Error' } | Select-Object -First 3 | ForEach-Object { $_.Message }
           Get-Content ai/selftest-ai.log
-          if (Test-Path ai/ai-report.md) { Get-Content ai/ai-report.md | Out-File $env:GITHUB_STEP_SUMMARY -Append } else { throw "No report" }
+          if (Test-Path ai/ai-report.md) { Get-Content ai/ai-report.md; Get-Content ai/ai-report.md | Out-File $env:GITHUB_STEP_SUMMARY -Append } else { throw "No report" }
       - name: Name the results
         if: always()
         shell: pwsh
