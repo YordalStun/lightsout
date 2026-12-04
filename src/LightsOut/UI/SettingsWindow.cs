@@ -45,6 +45,8 @@ internal sealed class SettingsWindow : Window
     public SettingsWindow(App app)
     {
         _app = app;
+        // opened from the tray while the page is up: keep it out of the AI's screenshots
+        SourceInitialized += (_, _) => { if (_app.ActiveSession is not null) Session.HideFromCapture(this, true); };
         Title = "Lights Out settings";
         Width = 1060;
         Height = 780;
@@ -268,8 +270,7 @@ internal sealed class SettingsWindow : Window
             result.Foreground = Muted;
             result.Text = "Starting the AI engine and reading your main screen. The first time can take a minute…";
             // keep this window out of the screenshot during the test, so the AI sees what's behind it
-            var hwnd = new WindowInteropHelper(this).Handle;
-            Native.SetWindowDisplayAffinity(hwnd, Native.WDA_EXCLUDEFROMCAPTURE);
+            Session.HideFromCapture(this, true);
             try
             {
                 var items = await StatusReader.TestAsync(S, Monitors.Primary().Bounds, CancellationToken.None);
@@ -281,7 +282,7 @@ internal sealed class SettingsWindow : Window
                 result.Foreground = AmberBrush;
                 result.Text = e.Message;
             }
-            Native.SetWindowDisplayAffinity(hwnd, Native.WDA_NONE);
+            if (_app.ActiveSession is null) Session.HideFromCapture(this, false);
             test.IsEnabled = true;
         };
         var tryBox = new StackPanel();

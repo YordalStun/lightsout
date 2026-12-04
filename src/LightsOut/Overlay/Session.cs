@@ -74,6 +74,9 @@ internal sealed class Session
         _topmost.Tick += (_, _) => { foreach (var w in _windows) w.KeepOnTop(); };
         _topmost.Start();
 
+        // Lights Out's own windows (settings) stay out of the AI's screenshots and the grey desktop copy
+        HideOwnWindows(true);
+
         _ = DesktopLoopAsync(_cts.Token);
 
         bool aiWanted = _s.AiEnabled && (_mode == OverlayMode.NightPage || _s.AiInBlackout) && ModelStore.IsInstalled(_s.AiModel) && LlamaEngine.Available;
@@ -90,6 +93,19 @@ internal sealed class Session
     internal void ShowNotes(StatusTracker t) { foreach (var p in Pages()) p.SetStatus(t, null); }
 
     internal IReadOnlyList<OverlayWindow> Windows => _windows;
+
+    /// <summary>Hides or shows every Lights Out window other than the overlays in screen copies.</summary>
+    static void HideOwnWindows(bool hide)
+    {
+        foreach (Window w in Application.Current.Windows)
+            if (w is not OverlayWindow) HideFromCapture(w, hide);
+    }
+
+    internal static void HideFromCapture(Window w, bool hide)
+    {
+        var h = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+        if (h != IntPtr.Zero) Native.SetWindowDisplayAffinity(h, hide ? Native.WDA_EXCLUDEFROMCAPTURE : Native.WDA_NONE);
+    }
 
     IEnumerable<PageView> Pages() => _windows.Where(w => w.Page is not null).Select(w => w.Page!);
 
@@ -171,6 +187,7 @@ internal sealed class Session
         SystemTweaks.KeepAwake(false);
         if (_s.DimBacklight) Task.Run(MonitorBrightness.RestoreAll);
 
+        HideOwnWindows(false);
         foreach (var w in _windows) w.FadeOutAndClose(_s.FadeMs);
         Ended?.Invoke();
     }
