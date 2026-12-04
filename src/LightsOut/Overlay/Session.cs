@@ -39,16 +39,16 @@ internal sealed class Session
     public void Start()
     {
         _startedAt = DateTime.UtcNow;
-        var screens = WinForms.Screen.AllScreens;
-        var primary = WinForms.Screen.PrimaryScreen ?? screens[0];
+        var screens = Monitors.All();
+        Log.Write($"Starting {_mode} on {screens.Count} screen(s), UI thread {Monitors.ThreadAwareness()}: " +
+                  string.Join("; ", screens.Select(m => $"{m.Device} {m.Bounds.Width}x{m.Bounds.Height} at {m.Bounds.X},{m.Bounds.Y}, {m.ScalePercent}%{(m.Primary ? " main" : "")}")));
 
+        // windows take their DPI mode from the thread that creates them: make sure it's per-monitor
+        using var dpi = new Monitors.PerMonitorScope();
         foreach (var sc in screens)
         {
-            var b = sc.Bounds;
-            bool isPrimary = sc.DeviceName == primary.DeviceName;
-            bool page = _mode == OverlayMode.NightPage && (isPrimary || _s.PageOn == PageScreens.All);
-            var w = new OverlayWindow(_s, new Int32Rect(b.X, b.Y, b.Width, b.Height), _mode, page, isPrimary);
-            _windows.Add(w);
+            bool page = _mode == OverlayMode.NightPage && (sc.Primary || _s.PageOn == PageScreens.All);
+            _windows.Add(new OverlayWindow(_s, sc.Bounds, _mode, page, sc.Primary));
         }
         // primary last, so it ends up in front and focused (Windows then treats it as a full-screen app
         // and Do Not Disturb can hold back notifications)
@@ -60,7 +60,7 @@ internal sealed class Session
         if (_s.DisableWindowsAnimations && _mode == OverlayMode.NightPage) SystemTweaks.PauseAnimations();
         if (_s.DimBacklight)
         {
-            var rects = screens.Select(x => x.Bounds).ToList();
+            var rects = screens.Select(x => new System.Drawing.Rectangle(x.Bounds.X, x.Bounds.Y, x.Bounds.Width, x.Bounds.Height)).ToList();
             Task.Run(() => MonitorBrightness.DimAll(rects));   // DDC/CI is slow, keep it off the UI thread
         }
 

@@ -21,6 +21,7 @@ internal sealed class ScreenCapture
     public unsafe bool Grab(Int32Rect r)
     {
         if (r.Width <= 0 || r.Height <= 0) return false;
+        using var dpi = new Monitors.PerMonitorScope();   // copy real pixels, not a scaled-down view
         int size = r.Width * r.Height * 4;
         if (_bgra.Length != size) _bgra = new byte[size];   // reused between grabs: no garbage at 4K every refresh
         Width = r.Width;

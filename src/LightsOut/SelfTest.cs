@@ -55,7 +55,7 @@ internal static class SelfTest
 
     static async Task ScreensAsync(App app, string desktopPng, string outDir, StringBuilder log)
     {
-        var screen = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        var screen = Monitors.Primary().Bounds;
         log.AppendLine($"Screen: {screen.Width} x {screen.Height}");
 
         // a sample desktop, so there is something realistic behind the overlay

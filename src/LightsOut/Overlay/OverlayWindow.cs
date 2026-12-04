@@ -98,7 +98,7 @@ internal sealed class OverlayWindow : Window
         CaptureExcluded = Native.SetWindowDisplayAffinity(h, Native.WDA_EXCLUDEFROMCAPTURE);
         if (!CaptureExcluded) Log.Write("Could not hide the overlay from capture; the desktop behind the page is turned off.");
         // move onto the right screen first, then maximise there: Windows then sizes it for that screen's scaling
-        Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_NOACTIVATE);
+        MoveTo(h);
         WindowState = WindowState.Maximized;
     }
 
@@ -111,11 +111,11 @@ internal sealed class OverlayWindow : Window
         {
             if (Covers(h)) break;
             WindowState = WindowState.Normal;
-            Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_NOACTIVATE);
+            MoveTo(h);
             WindowState = WindowState.Maximized;
             UpdateLayout();
         }
-        Native.GetWindowRect(h, out var r);
+        var r = WindowRect(h);
         var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
         Log.Write($"Overlay {Bounds.Width}x{Bounds.Height} at {Bounds.X},{Bounds.Y}: window {r.Right - r.Left}x{r.Bottom - r.Top} at {r.Left},{r.Top}, " +
                   $"page {Math.Round(ActualWidth * scale)}x{Math.Round(ActualHeight * scale)} px at {scale * 100:0}% scaling");
@@ -124,11 +124,25 @@ internal sealed class OverlayWindow : Window
     /// <summary>True when both the window and what WPF draws inside it match the screen's pixels.</summary>
     bool Covers(IntPtr h)
     {
-        if (!Native.GetWindowRect(h, out var r)) return true;
+        var r = WindowRect(h);
         bool window = r.Left <= Bounds.X && r.Top <= Bounds.Y && r.Right >= Bounds.X + Bounds.Width && r.Bottom >= Bounds.Y + Bounds.Height;
         var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
         bool inside = ActualWidth <= 0 || Math.Abs(ActualWidth * scale - (r.Right - r.Left)) < 4;
         return window && inside;
+    }
+
+    /// <summary>Pixel positions only mean real pixels when asked as per-monitor aware.</summary>
+    void MoveTo(IntPtr h)
+    {
+        using var _ = new Monitors.PerMonitorScope();
+        Native.SetWindowPos(h, Native.HWND_TOPMOST, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Native.SWP_NOACTIVATE);
+    }
+
+    static Native.RECT WindowRect(IntPtr h)
+    {
+        using var _ = new Monitors.PerMonitorScope();
+        Native.GetWindowRect(h, out var r);
+        return r;
     }
 
     public void KeepOnTop()

@@ -218,11 +218,11 @@ internal sealed class SettingsWindow : Window
 
     void ScreensSection(StackPanel p)
     {
-        var screens = System.Windows.Forms.Screen.AllScreens;
+        var screens = Monitors.All();
         Group(p, "Your screens");
         int n = 1;
         foreach (var sc in screens)
-            Note(p, $"{n++}. {sc.Bounds.Width} × {sc.Bounds.Height}{(sc.Primary ? "  (main screen)" : "")}");
+            Note(p, $"{n++}. {sc.Bounds.Width} × {sc.Bounds.Height} at {sc.ScalePercent}% scaling{(sc.Primary ? "  (main screen)" : "")}");
         Group(p, "Where things go");
         Row(p, "Show the page on", null, Seg(new[] { ("Main screen", PageScreens.Main), ("Every screen", PageScreens.All) }, () => S.PageOn, v => S.PageOn = v));
         Row(p, "Other screens", "Screens without the page.", Combo(new[] { ("Fully black", OtherScreens.Black), ("Grey e-ink desktop, no page", OtherScreens.EInk) }, () => S.OtherScreens, v => S.OtherScreens = v));
@@ -272,8 +272,7 @@ internal sealed class SettingsWindow : Window
             Native.SetWindowDisplayAffinity(hwnd, Native.WDA_EXCLUDEFROMCAPTURE);
             try
             {
-                var primary = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
-                var items = await StatusReader.TestAsync(S, new Int32Rect(primary.X, primary.Y, primary.Width, primary.Height), CancellationToken.None);
+                var items = await StatusReader.TestAsync(S, Monitors.Primary().Bounds, CancellationToken.None);
                 result.Foreground = Brushes.White;
                 result.Text = items.Count == 0 ? "Nothing in progress was found on your main screen." : string.Join("\n", items.Select(StatusTracker.ShortLine));
             }
